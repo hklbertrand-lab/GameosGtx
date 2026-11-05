@@ -1,0 +1,113 @@
+diff --git a/include/cec-task.h b/include/cec-task.h
+index 1be2b59..6adece0 100644
+--- a/include/cec-task.h
++++ b/include/cec-task.h
+@@ -10,5 +10,6 @@ uint16_t cec_get_physical_address(void);
+ uint8_t cec_get_logical_address(void);
+ bool cec_send_msg(const cec_message_t *msg);
+ void cec_task(void *param);
++void cec_request_announce(void);
+ 
+ #endif
+diff --git a/src/cec-task.c b/src/cec-task.c
+index 56671dc..1057214 100644
+--- a/src/cec-task.c
++++ b/src/cec-task.c
+@@ -1,5 +1,6 @@
+ #include "FreeRTOS.h"
+ #include "queue.h"
++#include "timers.h"
+ #include "task.h"
+ 
+ #include "class/hid/hid.h"
+@@ -55,6 +56,29 @@ static uint16_t active_addr = 0x0000;
+ /* Audio state. */
+ static bool audio_status = false;
+ 
++/* GameOS: re-announce Active Source after the host (re)mounts USB.
++ * The Pico stays powered while the host is off, so when the host reboots the
++ * TV no longer treats us as active source and stops forwarding remote keys. */
++#define CEC_ANNOUNCE_DELAY_MS 2000
++static volatile bool announce_pending = false;
++static TimerHandle_t announce_timer = NULL;
++static StaticTimer_t announce_timer_buf;
++
++static void announce_timer_cb(TimerHandle_t t) {
++  (void)t;
++  announce_pending = true;
++  xTaskNotifyIndexed(xCECTask, NOTIFY_RX, NOTIFY_RX_TX, eSetBits);
++}
++
++void cec_request_announce(void) {
++  if (announce_timer == NULL) {
++    /* CEC task not initialised yet: it will announce once address is allocated. */
++    announce_pending = true;
++    return;
++  }
++  xTimerReset(announce_timer, 0);
++}
++
+ /* Outbound TX queue: holds CEC messages to be sent. */
+ #define CEC_TX_QUEUE_LEN 1
+ static QueueHandle_t cec_tx_queue = NULL;
+@@ -274,6 +298,9 @@ void cec_task(void *param) {
+   paddr = get_physical_address(&config);
+   laddr = allocate_logical_address(&config);
+ 
++  announce_timer = xTimerCreateStatic("announce", pdMS_TO_TICKS(CEC_ANNOUNCE_DELAY_MS), pdFALSE,
++                                      NULL, announce_timer_cb, &announce_timer_buf);
++
+   while (true) {
+     cec_message_t msg = {0x0};
+     uint8_t key = HID_KEY_NONE;
+@@ -281,6 +308,16 @@ void cec_task(void *param) {
+ 
+     cec_frame_recv(&msg, laddr);
+ 
++    if (announce_pending && laddr != 0x0f) {
++      announce_pending = false;
++      cec_log_submitf("Host USB mounted: announcing active source"_LOG_BR);
++      active_addr = paddr;
++      image_view_on(laddr, 0x00);
++      active_source(laddr, paddr);
++      report_physical_address(laddr, 0x0f, paddr, config.device_type);
++      continue;
++    }
++
+     cec_message_t tx_msg;
+     if (xQueueReceive(cec_tx_queue, &tx_msg, 0) == pdTRUE) {
+       cec_frame_send(&tx_msg);
+diff --git a/src/usb_hid.c b/src/usb_hid.c
+index 36bc03f..432fd7e 100644
+--- a/src/usb_hid.c
++++ b/src/usb_hid.c
+@@ -38,6 +38,7 @@
+ 
+ #include "usb_descriptors.h"
+ #include "usb_hid.h"
++#include "cec-task.h"
+ 
+ // USB Device Driver task
+ // This top level thread process all usb events and invoke callbacks
+@@ -63,7 +64,9 @@ void usb_task(void *param) {
+ //--------------------------------------------------------------------+
+ 
+ // Invoked when device is mounted
+-void tud_mount_cb(void) {}
++void tud_mount_cb(void) {
++  cec_request_announce();
++}
+ 
+ // Invoked when device is unmounted
+ void tud_umount_cb(void) {}
+@@ -76,7 +79,9 @@ void tud_suspend_cb(bool remote_wakeup_en) {
+ }
+ 
+ // Invoked when usb bus is resumed
+-void tud_resume_cb(void) {}
++void tud_resume_cb(void) {
++  cec_request_announce();
++}
+ 
+ //--------------------------------------------------------------------+
+ // USB HID

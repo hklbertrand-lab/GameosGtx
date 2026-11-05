@@ -39,8 +39,11 @@ Dépendances : `cmake`, `arm-none-eabi-gcc`, `arm-none-eabi-newlib` (+ `git`, `p
 sudo pacman -S --needed cmake arm-none-eabi-gcc arm-none-eabi-newlib
 git clone --recurse-submodules https://github.com/gkoh/pico-cec
 cd pico-cec
+git apply ../announce-on-usb-mount.patch   # ré-annonce source active (voir plus bas)
 # Adapter la touche "retour" pour Steam Big Picture (Backspace -> Échap) :
 sed -i 's/\[CEC_USER_EXIT\] = HID_KEY_BACKSPACE/[CEC_USER_EXIT] = HID_KEY_ESCAPE/' src/cec-config.c
+# Type CEC par défaut = recording (adresses 1/2/9), voir plus bas pourquoi :
+sed -i 's/default_device_type = CEC_CONFIG_DEVICE_TYPE_PLAYBACK;/default_device_type = CEC_CONFIG_DEVICE_TYPE_RECORDING;/' src/cec-config.c
 # RP2350-Zero (Pico 2) ; pour un RP2040-Zero ou un Pi Pico RP2040 : -DPICO_BOARD=pico
 cmake -S . -B build -DPICO_BOARD=pico2 -DCEC_PIN=3 -DCEC_OSD_NAME="GameOS"
 cmake --build build
@@ -67,9 +70,10 @@ Elle redémarre en clavier HID.
 `lsusb` montre un clavier ; les flèches de la **télécommande TV** naviguent dans Steam.
 (GameOS a `cec-ctl` installé mais cette approche HID ne l'utilise pas.)
 
-## ⚠️ Réglage indispensable sur notre installation (testé 2026-11-05, S95D)
+## ⚠️ Type CEC « recording » (testé 2026-11-05, S95D) — intégré au firmware
 En type `playback` (défaut), les adresses 4/8/B étaient toutes répondues sur le bus → le Pico
-tombait en 0x0F (non enregistré) et la TV ne lui envoyait **aucune touche**. Correctif, via la
+tombait en 0x0F (non enregistré) et la TV ne lui envoyait **aucune touche**. Le `.uf2` fourni démarre désormais en `recording`. Sur un
+Pico flashé avec un ancien firmware (réglage sauvegardé en flash), corriger via la
 console série (`/dev/ttyACM0` sur GameOS, groupe `uucp` requis ; tty à mettre en **raw** sinon
 boucle d'écho) :
 ```
@@ -78,6 +82,14 @@ save
 reboot
 ```
 → adresse logique 0x01, la télécommande pilote Steam. Diagnostic : `show cec`, `debug on`.
+
+## Ré-annonce « source active » au démarrage de la box (patch maison)
+Le Pico reste alimenté quand la box est éteinte : après un redémarrage de la box, la TV ne le
+considère plus comme source active et **n'envoie plus les touches**. Correctif firmware
+[`announce-on-usb-mount.patch`](announce-on-usb-mount.patch) (à appliquer avec `git apply` dans
+`pico-cec/` avant le build) : sur `tud_mount_cb`/`tud_resume_cb`, après 2 s, le Pico envoie
+<Image View On>, <Active Source> et <Report Physical Address>. Dépannage manuel équivalent sur
+la console série : `send 0f 82 10 00`.
 
 ## Portée et limites
 - ✅ **Télécommande → navigation Steam** : objectif atteint, sans config.
