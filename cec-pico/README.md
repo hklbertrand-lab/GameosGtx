@@ -46,6 +46,11 @@ cmake -S . -B build -DPICO_BOARD=pico2 -DCEC_PIN=3 -DCEC_OSD_NAME="GameOS"
 cmake --build build
 # -> build/pico-cec.uf2
 ```
+**Build sous Windows (testé, RP2040-Zero)** : toolchain via `winget install Arm.GnuArmEmbeddedToolchain`,
+cmake + ninja ; le picotool compilé par le SDK échoue avec le vieux MinGW (`bcrypt.h`) → prendre le
+picotool précompilé (`raspberrypi/pico-sdk-tools`, version = SDK, ici 2.2.0) et ajouter
+`-G Ninja -Dpicotool_DIR=<dossier contenant picotoolConfig.cmake>`. Arbre de build : `gameos/build-pico/`.
+
 RP2040 et RP2350 produisent des `.uf2` **incompatibles** : builder pour la carte réelle
 (`rm -rf build` entre deux cibles). Options : `PICO_BOARD`, `CEC_PIN`, `CEC_OSD_NAME`.
 
@@ -61,6 +66,18 @@ Elle redémarre en clavier HID.
 ## Test sur GameOS
 `lsusb` montre un clavier ; les flèches de la **télécommande TV** naviguent dans Steam.
 (GameOS a `cec-ctl` installé mais cette approche HID ne l'utilise pas.)
+
+## ⚠️ Réglage indispensable sur notre installation (testé 2026-11-05, S95D)
+En type `playback` (défaut), les adresses 4/8/B étaient toutes répondues sur le bus → le Pico
+tombait en 0x0F (non enregistré) et la TV ne lui envoyait **aucune touche**. Correctif, via la
+console série (`/dev/ttyACM0` sur GameOS, groupe `uucp` requis ; tty à mettre en **raw** sinon
+boucle d'écho) :
+```
+set config device_type recording
+save
+reboot
+```
+→ adresse logique 0x01, la télécommande pilote Steam. Diagnostic : `show cec`, `debug on`.
 
 ## Portée et limites
 - ✅ **Télécommande → navigation Steam** : objectif atteint, sans config.
