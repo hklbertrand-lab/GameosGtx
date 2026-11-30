@@ -22,6 +22,8 @@ C'est exactement ce qui manquait à la capture 1 : une vraie transition pilotée
 Le PMU est ~4× plus sollicité sous charge qu'au repos : c'est lui qui conduit la montée en fréquence.
 
 ## Le canal de commande fréquence/tension est identifié
+
+> ⚠️ **Correction (voir [FINDINGS-nvdriver.md](FINDINGS-nvdriver.md))** : le recoupement avec le code de nvdriver montre que cette section est en partie fausse. `0x4c8/0x4cc` est la file **PMU→hôte** (réponses), pas les commandes ; les vraies files de commande sont `0x800/0x804` ; `DMEMD0` ne sert qu'au boot. Le corps des commandes de reclock est en mémoire vidéo, donc **absent de la trace**. Le texte ci-dessous est conservé tel quel pour mémoire.
 Pendant S11, les écritures PMU passent par :
 - **`DMEMC0`/`DMEMD0`** (0x1e0/0x1e4) : fenêtre d'accès à la mémoire de données du PMU — c'est là que le pilote dépose les commandes de changement de régime.
 - **`MAILBOX0`/`MAILBOX1`** (0x180/0x184) : échange de paramètres pilote ↔ PMU.
