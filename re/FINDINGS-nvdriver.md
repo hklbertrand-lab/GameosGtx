@@ -55,3 +55,19 @@ MSGQ (le PMU qui rend compte), pas des commandes.
 
 > À revérifier sur la machine (éteinte au moment de l'analyse, 2026-11-30) : présence et
 > sens des accès `0x800`/`0x804`, `0x180`/`0x184` dans `analysis2/falcon-accesses.txt`.
+
+## Point de situation — 2026-12-03 (re-check du dépôt)
+
+Dépôt **très actif** (commits datés du jour), mais **rien qui change notre situation sur la 1080 Ti**.
+
+**Nouveau côté Pascal — mais au stade bring-up, pas reclocking :**
+- Dossier complet `docs/pascal-validation-2026-12-03/`, testé sur **P100 (GP100)** et **P104 (GP104)**, pas sur le GP102 de la 1080 Ti.
+- La création de contexte CUDA **échoue toujours** (codes 401 / 801 / 803, timeout du contexte primaire à 30 s) ; blocages sur le mapping USERD et l'alloc copy-engine (`RM status 0x40`/`0x56`).
+- Le **GP102** n'a reçu que des briques rmapi isolées (commits du jour) : `0xc0b5 PASCAL_DMA_COPY_A` + routage CE sur GP102, map USERD ChID 0, admission des classes 3D/2D — de la plomberie, pas un chemin fonctionnel.
+
+**Reclocking / PMU : toujours GV100 uniquement.**
+- README : overclock HBM2 (1107 MHz) + boost P0 restent réservés au **V100**.
+- Commit du jour `gv100: live board power from the PMU` → chemin PMU puissance/fréquence encore **GV100-only**.
+- `clock_adapter.c` : aucune mention Pascal/reclock/pstate.
+
+**Conclusion inchangée : pas de raccourci.** Ils ont *commencé* le bring-up Pascal cette semaine et le GP102 est nommé dans leurs correctifs → re-checker dans quelques semaines. Jalon à surveiller : **un contexte CUDA qui passe sur GP104/GP102** ; c'est seulement après que la question du PMU (donc du reclock) redeviendra d'actualité pour notre carte.
