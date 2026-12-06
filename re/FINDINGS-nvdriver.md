@@ -71,3 +71,20 @@ Dépôt **très actif** (commits datés du jour), mais **rien qui change notre s
 - `clock_adapter.c` : aucune mention Pascal/reclock/pstate.
 
 **Conclusion inchangée : pas de raccourci.** Ils ont *commencé* le bring-up Pascal cette semaine et le GP102 est nommé dans leurs correctifs → re-checker dans quelques semaines. Jalon à surveiller : **un contexte CUDA qui passe sur GP104/GP102** ; c'est seulement après que la question du PMU (donc du reclock) redeviendra d'actualité pour notre carte.
+
+## Point de situation — 2026-12-06 (re-check)
+
+**Changement d'URL** : le dépôt est passé de `QuixiAI/nvdriver` à **`nvdriver/nvdriver`** (sa propre organisation). Nouvelle adresse : https://github.com/nvdriver/nvdriver (les anciennes URL redirigent).
+
+**Du neuf qui touche enfin le GP102 — premier bout de territoire reclocking :**
+- **#636** `parse per-board VBIOS P0/boost clocks from PROM BIT tables` : lecture des fréquences **P0/Boost** (GPC2CLK + MCLK) dans le VBIOS via `NV_PROM_DATA` (BAR0 0x30_0000) + tables BIT. La table `clocksHAL == 0|1` couvre **GP100/GP102/GP104/GP106** → le pilote sait désormais *quelles fréquences viser* sur la 1080 Ti.
+- **#633** `probe pre-GSP FB/L2/bus-width geometry from BAR0 and keep VPSTATE MCLK above P8` : découverte matérielle de la géométrie mémoire (RAM_TYPE, bus width, FBP/LTC) **+ un plancher de fréquence mémoire** empêchant la MCLK de retomber au P8 de repos, sur Maxwell/Pascal/Volta, formules HAL 580.178.04 à l'appui.
+
+C'est la première fois que du code clock/pstate nomme explicitement notre puce.
+
+**Mais toujours pas de reclock fonctionnel sur GeForce Pascal :**
+- Ça reste de la **lecture de cibles** (VBIOS) + un **plancher MCLK**, pas un boost P0 piloté par le PMU sur une GeForce.
+- GP102 encore en **bring-up** : doc des étapes formalisée (`docs/GPU_BRINGUP_GUIDE.md`, Stage 3a/3b) ; Maxwell/Pascal suivent `boot_maxwell_pascal_pre_gsp`, encore dans la séquence ACR→FECS→runtime (GP104 Devinit corrigé #547). Pas de contexte CUDA confirmé fonctionnel sur GeForce Pascal.
+- Télémétrie puissance PMU toujours datacenter (GV100 #623, GP100/P100 HBM2 #687/#688).
+
+**Bilan : l'aiguille bouge dans le bon sens** (parsing clocks P0/boost GP102 + plancher MCLK pré-GSP), mais pas encore de raccourci reclock utilisable sur la 1080 Ti. Re-check régulier désormais justifié. Jalon suivant inchangé : contexte CUDA fonctionnel sur GP104/GP102, puis chemin PMU perf/volt côté GeForce.
